@@ -8,7 +8,7 @@
 
 ## Build, Test, and Development Commands
 - `bin/build-image.sh`: Build and optionally push a Docker image. With `MULTIARCH=1` (the default in CI) it performs a single multi-platform build+push via rootless BuildKit and produces the manifest list directly. Example: `TAG=1.2.3 IMAGE=org/app bin/build-image.sh`.
-- `bin/build-helm.sh`: Package and optionally push a Helm chart from `charts/<name>`.
+- `bin/build-helm.sh`: Package and optionally push a Helm chart from `charts/<name>`. Pins the pushed image's digest into an empty `image.digest` of the packaged chart; `HELM_CHART_SEMVER=1` versions it `<major>.<minor>.<pipeline IID>` on the default branch instead of `0.0.0-<short sha>` (`helm_chart_version`, `helm_chart_pin_image_digest` in `share/build-functions.sh`).
 - `bin/add-tag.sh <tag...>`: Add extra tags to an existing image and push them.
 - `bin/check-tag.sh <image:tag>`: Exit success if the tag exists in the registry.
 - `bin/trivy.sh`: Run a vulnerability scan on `${FULL_IMAGE}` and write `.trivy-*` markers.

@@ -61,6 +61,7 @@ All variables are optional unless noted.
 | `DOCKERFILE` | `<BUILD_DIR>/Dockerfile` | Dockerfile path |
 | `BUILD_DIR` | `.` | Build context |
 | `SKIP_DOCKER_PUSH` | unset | Build only, don't push |
+| `HELM_CHART_SEMVER` | unset | `1` → version the chart `<major>.<minor>.<pipeline IID>` on the default branch (see [Helm charts](#helm-charts)) |
 | `FORCE` | unset | Build even if the tag is already up to date |
 | `SKIP_TRIVY` | unset | `1` → skip both Trivy jobs (pre-build scan and post-build verify scan); the missing pre-build scan then does not force a rebuild |
 | `TRIVY_SEVERITY` | `HIGH,CRITICAL,MEDIUM` | Severities that fail the scan |
@@ -91,6 +92,19 @@ script sources.
 When a `charts/<project-name>` directory exists, the build also packages the
 chart and pushes it as an OCI artifact to `oci://<IMAGE>/helm` (chart version
 `0.0.0-<short-sha>`, app version = the image `TAG`).
+
+- **Image digest:** if the chart's `values.yaml` declares an empty
+  `image.digest`, the packaged chart carries the digest of the image the same
+  job pushed, so a chart version always deploys the image it was built with.
+  The chart has to use the value (`repository:tag@digest`); the file in the
+  repository is not changed.
+- **Ordered versions:** with `HELM_CHART_SEMVER=1`, builds of the default
+  branch are versioned `<major>.<minor>.<pipeline IID>`, with major and minor
+  taken from `Chart.yaml` (`version: 0.1.0`, pipeline 412 → `0.1.412`). Later
+  builds sort higher, which Renovate or an Argo CD version range needs to
+  follow the chart; the `0.0.0-<short-sha>` versions are all pre-releases of
+  one version and have no order. Raise major or minor in `Chart.yaml` for a
+  breaking change. Other branches keep `0.0.0-<short-sha>`.
 
 ## Harbor proxy-cache (optional)
 

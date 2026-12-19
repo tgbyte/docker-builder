@@ -149,6 +149,67 @@ function sign_image {
     "$1"
 }
 
+# helm_chart_version <chart dir>
+#
+# Prints the version to package the chart as.
+#
+# Default: 0.0.0-<short commit>. Every build is then a pre-release of the same
+# version, and pre-releases sort by the text of the hash, so nothing can tell
+# which chart is the newest; a consumer pins one by hand.
+#
+# HELM_CHART_SEMVER=1: <major>.<minor> from the chart's Chart.yaml, with the
+# pipeline's IID as the patch level (0.1.0 in Chart.yaml, pipeline 412 ->
+# 0.1.412). Later builds sort higher, so Renovate or an Argo CD version range
+# can follow the chart. Only on the default branch: a branch build that
+# outranked main would be picked up as the newest release, so those keep the
+# default scheme, as does a build outside CI (no pipeline IID).
+function helm_chart_version {
+  local chart_dir="$1"
+  local fallback
+  fallback="0.0.0-${CI_COMMIT_SHORT_SHA:-$(git rev-parse --short HEAD)}"
+
+  if [ "${HELM_CHART_SEMVER:-}" != "1" ] || [ -z "${CI_PIPELINE_IID:-}" ] \
+    || [ "${CI_COMMIT_REF_NAME:-}" != "${CI_DEFAULT_BRANCH:-}" ]; then
+    echo "$fallback"
+    return 0
+  fi
+
+  local base
+  base=$(yq '.version' "${chart_dir}/Chart.yaml")
+  if [[ ! "$base" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
+    echo "HELM_CHART_SEMVER: version '${base}' in ${chart_dir}/Chart.yaml is not <major>.<minor>.<patch>" >&2
+    return 1
+  fi
+  echo "${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${CI_PIPELINE_IID}"
+}
+
+# helm_chart_pin_image_digest <chart dir>
+#
+# Writes the digest of the image this job just pushed into the chart's
+# values.yaml as image.digest, so the packaged chart deploys the image it was
+# built with instead of whatever the mutable tag points at later. Applies only
+# to charts that declare an empty image.digest; a chart without the key, or
+# with a digest of its own, is packaged as it is. Without a pushed image
+# (build-helm.sh run on its own, SKIP_DOCKER_PUSH) there is no digest to pin.
+function helm_chart_pin_image_digest {
+  local values="$1/values.yaml"
+  local digest=""
+
+  if [ -z "${SKIP_DOCKER_PUSH:-}" ] && [ -f results/metadata.json ]; then
+    digest=$(jq -r '."containerimage.digest" // empty' results/metadata.json)
+  fi
+  if [ -z "$digest" ] || [ ! -f "$values" ]; then
+    return 0
+  fi
+  if [ "$(yq '(.image // {}) | has("digest")' "$values")" != "true" ] \
+    || [ -n "$(yq '.image.digest // ""' "$values")" ]; then
+    return 0
+  fi
+
+  echo "Pinning image.digest in the chart to ${digest}"
+  DIGEST="$digest" yq -i '.image.digest = strenv(DIGEST)' "$values"
+}
+
 function build_log {
   if [ "$VERBOSE" == "1" ]; then
     echo "$1"

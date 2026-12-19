@@ -37,6 +37,7 @@ RUN set -x \
          py3-pip \
          python3 \
          sed \
+         yq-go \
     && apk add --no-cache --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
          skopeo \
     && apk add --no-cache --repository=https://dl-cdn.alpinelinux.org/alpine/edge/testing \
